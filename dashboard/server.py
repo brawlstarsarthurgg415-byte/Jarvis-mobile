@@ -729,6 +729,7 @@ class DashboardServer:
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
+        self._interrupt_callback          = None
         self._connect_callback            = None
         self._pending_keys: dict[str, float] = {}
         self._throttle                    = _Throttle()
@@ -828,6 +829,9 @@ class DashboardServer:
     def set_connect_callback(self, fn) -> None:
         self._connect_callback = fn
 
+    def set_interrupt_callback(self, fn) -> None:
+        self._interrupt_callback = fn
+
     # ── broadcast ────────────────────────────────────────────────────────
 
     async def broadcast(self, msg: dict) -> None:
@@ -878,6 +882,10 @@ class DashboardServer:
             # Browser port of the original Mark LVIII desktop HUD.
             # The original remote dashboard remains available at /.
             return HTMLResponse(_read("hud.html"))
+
+        @app.get("/holo-avatar.json")
+        async def holo_avatar_mesh():
+            return FileResponse(str(STATIC_DIR / "holo-avatar.json"), media_type="application/json")
 
         @app.get("/", response_class=HTMLResponse)
         async def index():
@@ -1020,55 +1028,96 @@ class DashboardServer:
 
         @app.get("/api/telemetry")
         async def telemetry(req: Request):
-            """Small, read-only host telemetry for the Android/browser HUD."""
+            """Read-only live telemetry, including Android thermal/GPU sysfs when available."""
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             import os
             import shutil
             import platform
-            from datetime import timedelta
-            cpu = mem = 0.0
+            cpu = mem = disk_pct = 0.0
+            gpu = None
+            temp = None
             processes = 0
+            uptime = 0
             try:
-                import psutil
-                cpu = float(psutil.cpu_percent(interval=None))
-                mem = float(psutil.virtual_memory().percent)
-                processes = len(psutil.pids())
-                uptime = int(time.time() - psutil.boot_time())
+                stat = Path("/proc/stat").read_text().splitlines()[0].split()[1:]
+                values = [int(v) for v in stat]
+                idle = values[3] + (values[4] if len(values) > 4 else 0)
+                total = sum(values)
+                previous = getattr(self, "_hud_cpu_sample", None)
+                self._hud_cpu_sample = (total, idle)
+                if previous:
+                    dt, di = total - previous[0], idle - previous[1]
+                    cpu = 100.0 * (dt - di) / dt if dt > 0 else 0.0
             except Exception:
                 try:
-                    vals = {}
-                    for line in Path("/proc/meminfo").read_text().splitlines():
-                        k, v = line.split(":", 1)
-                        vals[k] = int(v.strip().split()[0])
-                    total, avail = vals.get("MemTotal", 0), vals.get("MemAvailable", 0)
-                    mem = (100.0 * (total - avail) / total) if total else 0.0
-                except Exception:
-                    pass
-                try:
-                    uptime = int(float(Path("/proc/uptime").read_text().split()[0]))
-                except Exception:
-                    uptime = 0
-                try:
-                    processes = sum(1 for x in Path("/proc").iterdir() if x.name.isdigit())
-                except Exception:
-                    processes = 0
-                try:
                     with open("/proc/loadavg") as f:
-                        load = float(f.read().split()[0])
-                    cpu = min(100.0, load * 100.0 / max(1, os.cpu_count() or 1))
+                        cpu = min(100.0, float(f.read().split()[0]) * 100.0 / max(1, os.cpu_count() or 1))
                 except Exception:
                     pass
+            try:
+                vals = {}
+                for line in Path("/proc/meminfo").read_text().splitlines():
+                    k, v = line.split(":", 1)
+                    vals[k] = int(v.strip().split()[0])
+                total, avail = vals.get("MemTotal", 0), vals.get("MemAvailable", 0)
+                mem = 100.0 * (total - avail) / total if total else 0.0
+            except Exception:
+                try:
+                    import psutil
+                    mem = float(psutil.virtual_memory().percent)
+                except Exception:
+                    pass
+            try:
+                uptime = int(float(Path("/proc/uptime").read_text().split()[0]))
+            except Exception:
+                try:
+                    import psutil
+                    uptime = int(time.time() - psutil.boot_time())
+                except Exception:
+                    pass
+            try:
+                processes = sum(1 for x in Path("/proc").iterdir() if x.name.isdigit())
+            except Exception:
+                try:
+                    import psutil
+                    processes = len(psutil.pids())
+                except Exception:
+                    pass
+            try:
+                for zone in Path("/sys/class/thermal").glob("thermal_zone*"):
+                    try:
+                        kind = (zone / "type").read_text().strip().lower()
+                        if not any(k in kind for k in ("cpu", "soc", "ap")):
+                            continue
+                        raw = float((zone / "temp").read_text().strip())
+                        value = raw / 1000.0 if raw > 1000 else raw
+                        if -10 < value < 130:
+                            temp = round(value, 1)
+                            break
+                    except Exception:
+                        continue
+            except Exception:
+                pass
+            for gpu_path in (Path("/sys/class/kgsl/kgsl-3d0/gpubusy"),
+                             Path("/sys/class/kgsl/kgsl-3d0/gpu_busy")):
+                try:
+                    busy, whole = [int(x) for x in gpu_path.read_text().split()[:2]]
+                    if whole > 0:
+                        gpu = round(100.0 * busy / whole, 1)
+                        break
+                except Exception:
+                    continue
             try:
                 disk = shutil.disk_usage(str(BASE_DIR))
                 disk_pct = 100.0 * disk.used / disk.total if disk.total else 0.0
             except Exception:
-                disk_pct = 0.0
+                pass
             h, rem = divmod(max(0, uptime), 3600)
             m, sec = divmod(rem, 60)
             return JSONResponse({"cpu": round(cpu, 1), "memory": round(mem, 1),
-                "disk": round(disk_pct, 1), "processes": processes,
-                "uptime": f"{h:02d}:{m:02d}:{sec:02d}",
+                "disk": round(disk_pct, 1), "gpu": gpu, "temperature": temp,
+                "processes": processes, "uptime": f"{h:02d}:{m:02d}:{sec:02d}",
                 "platform": platform.system().upper() + " / " + platform.machine(),
                 "engine": "9ROUTER", "voice": "READY"})
 
@@ -1098,6 +1147,15 @@ class DashboardServer:
             if self._wake_callback:
                 self._wake_callback()
             return JSONResponse({"ok": True})
+
+        @app.post("/api/interrupt")
+        async def interrupt_ep(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if self._interrupt_callback:
+                self._interrupt_callback()
+                return JSONResponse({"ok": True})
+            return JSONResponse({"error": "Interrupt is unavailable"}, status_code=503)
 
         # ── Phone mic real-time audio → Gemini Live ──────────────────────────
 
