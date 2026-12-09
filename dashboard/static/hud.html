@@ -19,7 +19,7 @@ aside,.center{min-height:0;display:flex;flex-direction:column;gap:9px}
 canvas{width:100%;height:100%;display:block}.status{text-align:center;height:22px;letter-spacing:5px;color:var(--green);font-size:12px;padding:4px}
 .wave{height:42px;display:flex;align-items:center;justify-content:center;gap:3px}.wave i{display:block;width:3px;background:var(--cyan);height:var(--h);opacity:.75;box-shadow:0 0 7px #00d4ff}
 .log{flex:1;min-height:100px;overflow:auto;color:#70b6c4;font:10px/1.6 monospace}.log div{border-bottom:1px solid #0d334733;padding:3px}
-.command{display:flex;gap:5px;margin-top:8px}.command input{min-width:0;flex:1;background:#000b11;border:1px solid var(--line);color:var(--white);padding:11px;font:13px inherit;outline:none}.command button,button{background:#002435;border:1px solid var(--cyan);color:var(--cyan);padding:9px 12px;font-weight:700;letter-spacing:1px}
+.command{display:flex;gap:5px;margin-top:8px}.command input{min-width:0;flex:1;background:#000b11;border:1px solid var(--line);color:var(--white);padding:11px;font:13px "Segoe UI",sans-serif;outline:none}.command button,button{background:#002435;border:1px solid var(--cyan);color:var(--cyan);padding:9px 12px;font-weight:700;letter-spacing:1px}
 .actions{display:flex;gap:7px;margin-top:8px}.actions button{flex:1;font-size:9px}
 footer{height:26px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:var(--dim);font-size:9px;letter-spacing:1px}
 @media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;overflow:auto}.left{display:none}.center{min-height:360px}.right{display:grid;grid-template-columns:1fr 1fr}.right .panel:first-child{display:none}.visual{min-height:260px}footer{height:22px}}
@@ -57,7 +57,22 @@ function bars(id,n){$(id).innerHTML=Array.from({length:n},()=>'<i style="--h:'+ 
 function token(){return sessionStorage.getItem('jarvis_token')||''}function auth(){return {'Authorization':'Bearer '+token(),'Content-Type':'application/json'}}
 async function post(path,data={}){if(!token()){location.href='/login';return}const res=await fetch(path,{method:'POST',headers:auth(),body:JSON.stringify(data)});if(res.status===401){location.href='/login';return}if(!res.ok)throw Error('HTTP '+res.status);return res.json()}
 function log(s){const d=document.createElement('div');d.textContent='› '+s;$('log').append(d);$('log').scrollTop=$('log').scrollHeight}
+const wsProto=location.protocol==='https:'?'wss':'ws';
+let ws;
+function connectSocket(){
+  ws=new WebSocket(`${wsProto}://${location.host}/ws?token=${encodeURIComponent(token())}`);
+  ws.onopen=()=>{ $('state').textContent='CONNECTED'; log('REMOTE SESSION ACTIVE'); };
+  ws.onclose=()=>{ $('state').textContent='RECONNECTING'; setTimeout(()=>{if(token())connectSocket()},2500); };
+  ws.onerror=()=>{ $('state').textContent='CONNECTION ERROR'; };
+  ws.onmessage=e=>{try{const m=JSON.parse(e.data);
+    if(m.type==='log'){log((m.speaker==='jarvis'?'JARVIS':'YOU')+': '+m.text);$('status').textContent=m.speaker==='jarvis'?'SPEAKING':'LISTENING';}
+    else if(m.type==='status'){$('state').textContent=m.state.toUpperCase();$('status').textContent=m.state==='active'?'ACTIVE':'STANDBY';}
+    else if(m.type==='wake'){log('WAKE WORD DETECTED');$('status').textContent='WAKING';}
+    else if(m.type==='sys')log(m.text);
+    else if(m.type==='file_received')log('FILE RECEIVED: '+m.name);
+  }catch(_){log('INVALID SERVER EVENT')}};
+}
 async function send(){const v=$('cmd').value.trim();if(!v)return;log('YOU: '+v);$('cmd').value='';try{await post('/api/command',{text:v});$('state').textContent='COMMAND SENT';$('status').textContent='PROCESSING'}catch(e){log('ERROR: '+e.message)}}
 $('send').onclick=send;$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')send()});$('wake').onclick=async()=>{try{await post('/api/wake');$('state').textContent='AWAKE';$('status').textContent='LISTENING';log('WAKE REQUESTED')}catch(e){log('ERROR: '+e.message)}};$('clear').onclick=()=>$('log').replaceChildren();
-if(!token())location.replace('/login');else{connected=true;$('state').textContent='LOCAL SESSION';log('AUTH SESSION DETECTED')}
+if(!token())location.replace('/login');else{connected=true;$('state').textContent='CONNECTING';log('AUTH SESSION DETECTED');connectSocket()}
 </script></body></html>
