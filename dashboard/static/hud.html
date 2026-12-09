@@ -55,6 +55,9 @@ ctx.beginPath();ctx.arc(cx,cy,r*.355,0,Math.PI*2);ctx.strokeStyle='rgba(255,107,
 draw();
 function bars(id,n){$(id).innerHTML=Array.from({length:n},()=>'<i style="--h:'+ (3+Math.random()*19)+'px"></i>').join('')}bars('wave',48);bars('netwave',24);setInterval(()=>{bars('wave',48);bars('netwave',24);$('clock').textContent=new Date().toLocaleTimeString()},500);
 function token(){return sessionStorage.getItem('jarvis_token')||''}function auth(){return {'Authorization':'Bearer '+token(),'Content-Type':'application/json'}}
+let aesKey=null;
+const cryptoReady=(async()=>{try{const key=sessionStorage.getItem('jarvis_key');if(!key||!crypto.subtle)return false;const enc=new TextEncoder();const base=await crypto.subtle.importKey('raw',enc.encode(key),'PBKDF2',false,['deriveKey']);aesKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt:enc.encode('JARVIS-DASHBOARD-v1'),iterations:200000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);return true}catch(_){return false}})();
+async function encryptCommand(value){if(!await cryptoReady||!aesKey)return null;try{const nonce=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce},aesKey,new TextEncoder().encode(value)));const out=new Uint8Array(12+ct.length);out.set(nonce);out.set(ct,12);let bin='';for(const b of out)bin+=String.fromCharCode(b);return btoa(bin)}catch(_){return null}}
 async function post(path,data={}){if(!token()){location.href='/login';return}const res=await fetch(path,{method:'POST',headers:auth(),body:JSON.stringify(data)});if(res.status===401){location.href='/login';return}if(!res.ok)throw Error('HTTP '+res.status);return res.json()}
 function log(s){const d=document.createElement('div');d.textContent='› '+s;$('log').append(d);$('log').scrollTop=$('log').scrollHeight}
 async function refreshTelemetry(){try{const r=await fetch('/api/telemetry',{headers:{'Authorization':'Bearer '+token()}});if(r.status===401){location.replace('/login');return}if(!r.ok)throw Error('HTTP '+r.status);const t=await r.json();for(const k of ['cpu','memory','disk'])$(k).textContent=t[k]+'%';$('processes').textContent=t.processes;$('uptime').textContent=t.uptime;$('platform').textContent=t.platform;$('engine').textContent=t.engine;$('voice').textContent=t.voice;}catch(e){$('state').textContent='TELEMETRY OFFLINE'}}
@@ -73,7 +76,7 @@ function connectSocket(){
     else if(m.type==='file_received')log('FILE RECEIVED: '+m.name);
   }catch(_){log('INVALID SERVER EVENT')}};
 }
-async function send(){const v=$('cmd').value.trim();if(!v)return;log('YOU: '+v);$('cmd').value='';try{await post('/api/command',{text:v});$('state').textContent='COMMAND SENT';$('status').textContent='PROCESSING'}catch(e){log('ERROR: '+e.message)}}
+async function send(){const v=$('cmd').value.trim();if(!v)return;log('YOU: '+v);$('cmd').value='';try{const enc=await encryptCommand(v);if(!enc)throw Error('Secure encryption is unavailable; command not sent');await post('/api/command',{enc});$('state').textContent='COMMAND SENT';$('status').textContent='PROCESSING'}catch(e){log('ERROR: '+e.message)}}
 $('send').onclick=send;$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')send()});$('wake').onclick=async()=>{try{await post('/api/wake');$('state').textContent='AWAKE';$('status').textContent='LISTENING';log('WAKE REQUESTED')}catch(e){log('ERROR: '+e.message)}};$('clear').onclick=()=>$('log').replaceChildren();
 if(!token())location.replace('/login');else{connected=true;$('state').textContent='CONNECTING';log('AUTH SESSION DETECTED');connectSocket();refreshTelemetry();setInterval(refreshTelemetry,5000)}
 </script></body></html>
