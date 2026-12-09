@@ -720,6 +720,8 @@ class DashboardServer:
 
     def __init__(self):
         self._ip                          = _local_ip()
+        self.mobile_mode                  = False
+        self._mobile_router_api_key       = ""
         # token -> issued-at. A set had no way to expire anything; this does,
         # and `_auth` sweeps as it reads so nothing has to run a timer.
         self._tokens: dict[str, float]    = {}
@@ -889,6 +891,8 @@ class DashboardServer:
 
         @app.get("/", response_class=HTMLResponse)
         async def index():
+            if self.mobile_mode:
+                return HTMLResponse(_read("hud.html"))
             # Auth is handled client-side via sessionStorage bearer token.
             # Server-side header auth can't work here because browser navigations
             # don't send custom headers (location.href doesn't carry Authorization).
@@ -1120,6 +1124,19 @@ class DashboardServer:
                 "processes": processes, "uptime": f"{h:02d}:{m:02d}:{sec:02d}",
                 "platform": platform.system().upper() + " / " + platform.machine(),
                 "engine": "9ROUTER", "voice": "READY"})
+
+        @app.post("/api/router-key")
+        async def router_key(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not self.mobile_mode:
+                return JSONResponse({"error": "Mobile mode only"}, status_code=404)
+            body = await req.json()
+            key = str(body.get("key", "")).strip()
+            if not key or len(key) > 512:
+                return JSONResponse({"error": "Invalid API key"}, status_code=400)
+            self._mobile_router_api_key = key
+            return JSONResponse({"ok": True, "stored": "memory-only"})
 
         @app.post("/api/command")
         async def command(req: Request):
