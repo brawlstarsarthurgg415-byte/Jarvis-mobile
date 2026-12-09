@@ -867,8 +867,15 @@ class DashboardServer:
                 return False
             return True
 
+        def _mobile_local(req) -> bool:
+            """Mobile HUD is unauthenticated only on its loopback-only listener."""
+            if not self.mobile_mode:
+                return False
+            host = getattr(getattr(req, "client", None), "host", "") or ""
+            return host in {"127.0.0.1", "::1", "localhost"}
+
         def _auth(req: Request) -> bool:
-            return _valid(req.headers.get("authorization", "")
+            return _mobile_local(req) or _valid(req.headers.get("authorization", "")
                           .removeprefix("Bearer ").strip())
 
         def _who(req: Request) -> str:
@@ -1179,7 +1186,10 @@ class DashboardServer:
         @app.websocket("/ws/phone-audio")
         async def phone_audio_ws(websocket: WebSocket, token: str = ""):
             tok = token.strip()
-            if not _valid(tok):
+            if not _valid(tok) and not (self.mobile_mode and
+                    (getattr(getattr(websocket, "client", None), "host", "") or "")
+                    in {"127.0.0.1", "::1", "localhost"} and
+                    tok == "mobile-local"):
                 await websocket.close(code=4001)
                 return
             await websocket.accept()
@@ -1282,7 +1292,7 @@ class DashboardServer:
         async def download_file(filename: str, token: str = ""):
             # Auth via query param — browser <a download> can't send custom headers
             tok = token.strip()
-            if not _valid(tok):
+            if not _valid(tok) and not (self.mobile_mode and tok == "mobile-local"):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             safe = re.sub(r'[/\\]', '', filename)
             path = self._uploads_dir / safe
@@ -1293,7 +1303,10 @@ class DashboardServer:
         @app.websocket("/ws")
         async def ws_ep(websocket: WebSocket, token: str = ""):
             tok = token.strip()
-            if not _valid(tok):
+            if not _valid(tok) and not (self.mobile_mode and
+                    (getattr(getattr(websocket, "client", None), "host", "") or "")
+                    in {"127.0.0.1", "::1", "localhost"} and
+                    tok == "mobile-local"):
                 await websocket.close(code=4001)
                 return
             await websocket.accept()

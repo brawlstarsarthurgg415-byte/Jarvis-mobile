@@ -129,8 +129,7 @@ async def main() -> None:
         if not app_server.started:
             raise RuntimeError("O servidor web não iniciou a tempo.")
 
-        key = server.new_key(expiry_secs=300)
-        url = f"http://127.0.0.1:{PORT}/auto-login?key={key}"
+        url = f"http://127.0.0.1:{PORT}/"
         print("\nJ.A.R.V.I.S — MARK LVIII / ANDROID")
         print(f"HUD: {url}")
         print(f"9Router: {ROUTER_URL}  |  Modelo: {model}")

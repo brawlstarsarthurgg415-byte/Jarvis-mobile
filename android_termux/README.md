@@ -18,8 +18,7 @@ bash android_termux/install.sh
 jarvis-mobile
 ```
 
-The command starts a local-only server on `127.0.0.1:8787`, creates a one-time
-pairing session, and opens Chrome. The browser HUD sends text to the
+The command starts a local-only server on `127.0.0.1:8787`, opens the local HUD directly in the browser without a pairing code. The browser HUD sends text to the
 OpenAI-compatible 9Router endpoint at `http://127.0.0.1:20128/v1`.
 
 Optional environment overrides:
