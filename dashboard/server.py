@@ -1018,6 +1018,60 @@ class DashboardServer:
                 self._tokens[mine] = keep
             return JSONResponse({"ok": True, "revoked": count, "sessions_ended": live})
 
+        @app.get("/api/telemetry")
+        async def telemetry(req: Request):
+            """Small, read-only host telemetry for the Android/browser HUD."""
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            import os
+            import shutil
+            import platform
+            from datetime import timedelta
+            cpu = mem = 0.0
+            processes = 0
+            try:
+                import psutil
+                cpu = float(psutil.cpu_percent(interval=None))
+                mem = float(psutil.virtual_memory().percent)
+                processes = len(psutil.pids())
+                uptime = int(time.time() - psutil.boot_time())
+            except Exception:
+                try:
+                    vals = {}
+                    for line in Path("/proc/meminfo").read_text().splitlines():
+                        k, v = line.split(":", 1)
+                        vals[k] = int(v.strip().split()[0])
+                    total, avail = vals.get("MemTotal", 0), vals.get("MemAvailable", 0)
+                    mem = (100.0 * (total - avail) / total) if total else 0.0
+                except Exception:
+                    pass
+                try:
+                    uptime = int(float(Path("/proc/uptime").read_text().split()[0]))
+                except Exception:
+                    uptime = 0
+                try:
+                    processes = sum(1 for x in Path("/proc").iterdir() if x.name.isdigit())
+                except Exception:
+                    processes = 0
+                try:
+                    with open("/proc/loadavg") as f:
+                        load = float(f.read().split()[0])
+                    cpu = min(100.0, load * 100.0 / max(1, os.cpu_count() or 1))
+                except Exception:
+                    pass
+            try:
+                disk = shutil.disk_usage(str(BASE_DIR))
+                disk_pct = 100.0 * disk.used / disk.total if disk.total else 0.0
+            except Exception:
+                disk_pct = 0.0
+            h, rem = divmod(max(0, uptime), 3600)
+            m, sec = divmod(rem, 60)
+            return JSONResponse({"cpu": round(cpu, 1), "memory": round(mem, 1),
+                "disk": round(disk_pct, 1), "processes": processes,
+                "uptime": f"{h:02d}:{m:02d}:{sec:02d}",
+                "platform": platform.system().upper() + " / " + platform.machine(),
+                "engine": "9ROUTER", "voice": "READY"})
+
         @app.post("/api/command")
         async def command(req: Request):
             if not _auth(req):

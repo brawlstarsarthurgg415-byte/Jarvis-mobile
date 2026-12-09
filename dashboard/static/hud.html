@@ -22,15 +22,15 @@ canvas{width:100%;height:100%;display:block}.status{text-align:center;height:22p
 .command{display:flex;gap:5px;margin-top:8px}.command input{min-width:0;flex:1;background:#000b11;border:1px solid var(--line);color:var(--white);padding:11px;font:13px "Segoe UI",sans-serif;outline:none}.command button,button{background:#002435;border:1px solid var(--cyan);color:var(--cyan);padding:9px 12px;font-weight:700;letter-spacing:1px}
 .actions{display:flex;gap:7px;margin-top:8px}.actions button{flex:1;font-size:9px}
 footer{height:26px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:var(--dim);font-size:9px;letter-spacing:1px}
-@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;overflow:auto}.left{display:none}.center{min-height:360px}.right{display:grid;grid-template-columns:1fr 1fr}.right .panel:first-child{display:none}.visual{min-height:260px}footer{height:22px}}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:auto minmax(340px,55vh) auto;overflow:auto}.left{display:grid;grid-template-columns:1fr 1fr}.left .panel:last-child{grid-column:1/-1;min-height:90px}.center{min-height:340px}.right{display:grid;grid-template-columns:1fr 1fr}.right .panel:first-child{display:block}.visual{min-height:260px}footer{height:22px}}
 @media(max-width:390px){.right{grid-template-columns:1fr}.right .panel:first-child{display:block}.center{min-height:320px}}
 </style></head><body>
 <header><div class="brand"><b>◈</b> J.A.R.V.I.S <span style="color:var(--dim)">/ MARK LVIII</span></div><div class="state" id="state">INITIALISING</div></header>
 <main>
 <aside class="left">
-<section class="panel"><div class="pt">SYSTEMS / LIVE</div><div class="gauges"><div class="gauge"><div><strong>--</strong>CPU</div></div><div class="gauge"><div><strong>--</strong>MEMORY</div></div><div class="gauge"><div><strong>--</strong>GPU</div></div><div class="gauge"><div><strong>--</strong>DISK</div></div></div></section>
+<section class="panel"><div class="pt">SYSTEMS / LIVE</div><div class="gauges"><div class="gauge"><div><strong id="cpu">--%</strong>CPU</div></div><div class="gauge"><div><strong id="memory">--%</strong>MEMORY</div></div><div class="gauge"><div><strong id="gpu">N/A</strong>GPU</div></div><div class="gauge"><div><strong id="disk">--%</strong>DISK</div></div></div></section>
 <section class="panel"><div class="pt">NETWORK</div><div class="wave" id="netwave"></div></section>
-<section class="panel"><div class="pt">STATUS</div><div class="rows"><div class="row"><span>UPTIME</span><span>--:--</span></div><div class="row"><span>CPU TEMP</span><span>--</span></div><div class="row"><span>PROCESSES</span><span>--</span></div><div class="row"><span>PLATFORM</span><span>ANDROID</span></div><div class="row"><span>ENGINE</span><span>9ROUTER</span></div><div class="row"><span>VOICE</span><span>--</span></div></div></section>
+<section class="panel"><div class="pt">STATUS</div><div class="rows"><div class="row"><span>UPTIME</span><span id="uptime">--:--:--</span></div><div class="row"><span>CPU TEMP</span><span id="temp">N/A</span></div><div class="row"><span>PROCESSES</span><span id="processes">--</span></div><div class="row"><span>PLATFORM</span><span id="platform">ANDROID</span></div><div class="row"><span>ENGINE</span><span id="engine">9ROUTER</span></div><div class="row"><span>VOICE</span><span id="voice">--</span></div></div></section>
 <section class="panel" style="flex:1"><div class="pt">TASKS / ROUTINES</div><div style="color:var(--dim);font-size:10px">Waiting for task telemetry.</div></section>
 </aside>
 <section class="center"><div class="visual"><canvas id="reactor"></canvas></div><div class="status" id="status">STANDBY</div><div class="wave" id="wave"></div></section>
@@ -57,6 +57,7 @@ function bars(id,n){$(id).innerHTML=Array.from({length:n},()=>'<i style="--h:'+ 
 function token(){return sessionStorage.getItem('jarvis_token')||''}function auth(){return {'Authorization':'Bearer '+token(),'Content-Type':'application/json'}}
 async function post(path,data={}){if(!token()){location.href='/login';return}const res=await fetch(path,{method:'POST',headers:auth(),body:JSON.stringify(data)});if(res.status===401){location.href='/login';return}if(!res.ok)throw Error('HTTP '+res.status);return res.json()}
 function log(s){const d=document.createElement('div');d.textContent='› '+s;$('log').append(d);$('log').scrollTop=$('log').scrollHeight}
+async function refreshTelemetry(){try{const r=await fetch('/api/telemetry',{headers:{'Authorization':'Bearer '+token()}});if(r.status===401){location.replace('/login');return}if(!r.ok)throw Error('HTTP '+r.status);const t=await r.json();for(const k of ['cpu','memory','disk'])$(k).textContent=t[k]+'%';$('processes').textContent=t.processes;$('uptime').textContent=t.uptime;$('platform').textContent=t.platform;$('engine').textContent=t.engine;$('voice').textContent=t.voice;}catch(e){$('state').textContent='TELEMETRY OFFLINE'}}
 const wsProto=location.protocol==='https:'?'wss':'ws';
 let ws;
 function connectSocket(){
@@ -74,5 +75,5 @@ function connectSocket(){
 }
 async function send(){const v=$('cmd').value.trim();if(!v)return;log('YOU: '+v);$('cmd').value='';try{await post('/api/command',{text:v});$('state').textContent='COMMAND SENT';$('status').textContent='PROCESSING'}catch(e){log('ERROR: '+e.message)}}
 $('send').onclick=send;$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')send()});$('wake').onclick=async()=>{try{await post('/api/wake');$('state').textContent='AWAKE';$('status').textContent='LISTENING';log('WAKE REQUESTED')}catch(e){log('ERROR: '+e.message)}};$('clear').onclick=()=>$('log').replaceChildren();
-if(!token())location.replace('/login');else{connected=true;$('state').textContent='CONNECTING';log('AUTH SESSION DETECTED');connectSocket()}
+if(!token())location.replace('/login');else{connected=true;$('state').textContent='CONNECTING';log('AUTH SESSION DETECTED');connectSocket();refreshTelemetry();setInterval(refreshTelemetry,5000)}
 </script></body></html>
