@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>JARVIS Dashboard</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -18,9 +18,34 @@
       --gdim:    rgba(34,197,94,0.14);
     }
     html, body {
-      height: 100%; background: var(--bg); color: var(--text);
+      height: 100%; min-height: 100%; background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       display: flex; flex-direction: column; overflow: hidden;
+    }
+    /* Android Chrome: use the visible viewport when browser controls or the
+       on-screen keyboard change its height. Safe-area padding is applied only
+       on devices that report an inset; desktop layout remains unchanged. */
+    @supports (height: 100dvh) {
+      html, body { height: 100dvh; min-height: 100dvh; }
+    }
+    body {
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+    }
+    button, input, label { touch-action: manipulation; }
+    input, button { font: inherit; }
+    #inp { min-width: 0; }
+    @media (max-width: 520px) {
+      header { gap: 7px; padding: 10px 11px; }
+      .logo { letter-spacing: 4px; }
+      .url { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      main { padding: 12px 11px 8px; }
+      footer { gap: 6px; padding: 8px 9px; }
+      #inp { padding: 10px 11px; font-size: 16px; }
+      .btn { padding: 10px 10px; letter-spacing: 1px; }
+      .btn-attach, #mic-btn { padding: 10px 10px; }
     }
 
     /* ── HEADER ── */
