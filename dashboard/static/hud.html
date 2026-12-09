@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>JARVIS — Mark LVIII HUD</title>
+<style>
+:root{--bg:#00060a;--panel:#010d14;--line:#0d3347;--cyan:#00d4ff;--dim:#3a8a9a;--text:#8ffcff;--white:#d8f8ff;--orange:#ff6b00;--green:#00ff88}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:12px "Bahnschrift","Segoe UI",sans-serif}
+body{height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column}
+header{height:48px;flex:none;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 14px;gap:12px;background:#010a10}
+.brand{letter-spacing:5px;font-weight:800;color:var(--white)}.brand b{color:var(--cyan)}.state{margin-left:auto;color:var(--green);letter-spacing:2px;font-size:10px}
+main{min-height:0;flex:1;display:grid;grid-template-columns:minmax(175px,220px) minmax(280px,1fr) minmax(230px,300px);gap:10px;padding:10px}
+aside,.center{min-height:0;display:flex;flex-direction:column;gap:9px}
+.panel{border:1px solid var(--line);background:linear-gradient(145deg,rgba(0,35,51,.56),rgba(0,8,13,.88));clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));padding:10px;min-height:0}
+.pt{font-size:10px;letter-spacing:2px;color:var(--cyan);border-bottom:1px solid #0d334788;padding-bottom:7px;margin-bottom:9px}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gauge{aspect-ratio:1;border:1px solid #0d3347;border-radius:50%;display:grid;place-items:center;position:relative;color:var(--cyan);font-size:9px;letter-spacing:1px;background:radial-gradient(circle,rgba(0,212,255,.08),transparent 68%)}
+.gauge:before{content:"";position:absolute;inset:6px;border-radius:50%;border:2px solid #00d4ff55;border-top-color:var(--cyan);transform:rotate(35deg)}.gauge strong{font-size:17px;color:var(--white);display:block;text-align:center}
+.rows{display:grid;gap:8px}.row{display:flex;justify-content:space-between;border-bottom:1px solid #0d334755;padding:3px 0;font-size:9px;letter-spacing:1px}.row span:last-child{color:var(--white)}
+.center{position:relative}.visual{flex:1;min-height:230px;position:relative;border:1px solid #0d334799;background:radial-gradient(ellipse at 50% 43%,#00304466,transparent 63%),linear-gradient(#000b11,#00060a);overflow:hidden}
+canvas{width:100%;height:100%;display:block}.status{text-align:center;height:22px;letter-spacing:5px;color:var(--green);font-size:12px;padding:4px}
+.wave{height:42px;display:flex;align-items:center;justify-content:center;gap:3px}.wave i{display:block;width:3px;background:var(--cyan);height:var(--h);opacity:.75;box-shadow:0 0 7px #00d4ff}
+.log{flex:1;min-height:100px;overflow:auto;color:#70b6c4;font:10px/1.6 monospace}.log div{border-bottom:1px solid #0d334733;padding:3px}
+.command{display:flex;gap:5px;margin-top:8px}.command input{min-width:0;flex:1;background:#000b11;border:1px solid var(--line);color:var(--white);padding:11px;font:13px inherit;outline:none}.command button,button{background:#002435;border:1px solid var(--cyan);color:var(--cyan);padding:9px 12px;font-weight:700;letter-spacing:1px}
+.actions{display:flex;gap:7px;margin-top:8px}.actions button{flex:1;font-size:9px}
+footer{height:26px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:var(--dim);font-size:9px;letter-spacing:1px}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;overflow:auto}.left{display:none}.center{min-height:360px}.right{display:grid;grid-template-columns:1fr 1fr}.right .panel:first-child{display:none}.visual{min-height:260px}footer{height:22px}}
+@media(max-width:390px){.right{grid-template-columns:1fr}.right .panel:first-child{display:block}.center{min-height:320px}}
+</style></head><body>
+<header><div class="brand"><b>◈</b> J.A.R.V.I.S <span style="color:var(--dim)">/ MARK LVIII</span></div><div class="state" id="state">INITIALISING</div></header>
+<main>
+<aside class="left">
+<section class="panel"><div class="pt">SYSTEMS / LIVE</div><div class="gauges"><div class="gauge"><div><strong>--</strong>CPU</div></div><div class="gauge"><div><strong>--</strong>MEMORY</div></div><div class="gauge"><div><strong>--</strong>GPU</div></div><div class="gauge"><div><strong>--</strong>DISK</div></div></div></section>
+<section class="panel"><div class="pt">NETWORK</div><div class="wave" id="netwave"></div></section>
+<section class="panel"><div class="pt">STATUS</div><div class="rows"><div class="row"><span>UPTIME</span><span>--:--</span></div><div class="row"><span>CPU TEMP</span><span>--</span></div><div class="row"><span>PROCESSES</span><span>--</span></div><div class="row"><span>PLATFORM</span><span>ANDROID</span></div><div class="row"><span>ENGINE</span><span>9ROUTER</span></div><div class="row"><span>VOICE</span><span>--</span></div></div></section>
+<section class="panel" style="flex:1"><div class="pt">TASKS / ROUTINES</div><div style="color:var(--dim);font-size:10px">Waiting for task telemetry.</div></section>
+</aside>
+<section class="center"><div class="visual"><canvas id="reactor"></canvas></div><div class="status" id="status">STANDBY</div><div class="wave" id="wave"></div></section>
+<aside class="right">
+<section class="panel"><div class="pt">COMMUNICATIONS / LOG</div><div class="log" id="log"><div>◈ MARK LVIII BROWSER HUD READY</div><div>◈ ORIGINAL PYQT HUD VISUAL PORT</div><div>◈ CONNECT USING YOUR EXISTING PAIRING SESSION</div></div></section>
+<section class="panel"><div class="pt">COMMAND / INPUT</div><div style="color:var(--dim);font-size:10px;margin:8px 0">Enter a command or question for JARVIS.</div><div class="command"><input id="cmd" placeholder="Type a command…"><button id="send">SEND</button></div><div class="actions"><button id="wake">WAKE</button><button id="clear">CLEAR LOG</button></div></section>
+</aside>
+</main><footer><span>MARK LVIII · ANDROID CHROME</span><span>LOCAL SESSION · <span id="clock">--:--:--</span></span></footer>
+<script>
+const $=id=>document.getElementById(id),canvas=$('reactor'),ctx=canvas.getContext('2d');let phase=0,amp=0,connected=false;
+function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=Math.max(1,r.width*d);canvas.height=Math.max(1,r.height*d);ctx.setTransform(d,0,0,d,0,0)}new ResizeObserver(resize).observe(canvas);resize();
+const motes=Array.from({length:42},(_,i)=>({x:((i*73)%101)/101,y:((i*37)%97)/97,s:.5+(i%4)*.35,p:i}));
+function draw(){const w=canvas.clientWidth,h=canvas.clientHeight,cx=w/2,cy=h*.43,r=Math.min(w*.34,h*.34);phase+=.012;ctx.clearRect(0,0,w,h);
+const bg=ctx.createRadialGradient(cx,cy,2,cx,cy,Math.max(w,h)*.65);bg.addColorStop(0,'rgba(0,212,255,.10)');bg.addColorStop(1,'#00060a');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ctx.strokeStyle='rgba(0,212,255,.12)';ctx.lineWidth=1;for(let i=-12;i<=12;i++){ctx.beginPath();ctx.moveTo(cx+i*w*.012,h*.68);ctx.lineTo(cx+i*w*.055,h);ctx.stroke()}for(let y=h*.7,step=5;y<h;step*=1.28,y+=step){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+motes.forEach(m=>{let x=m.x*w+Math.sin(phase*.3+m.p)*5,y=((m.y-phase*.004*m.s+1)%1)*h;ctx.fillStyle='rgba(143,252,255,.24)';ctx.beginPath();ctx.arc(x,y,m.s,0,Math.PI*2);ctx.fill()});
+ctx.strokeStyle='rgba(0,212,255,.22)';ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(cx,cy,r*.93,0,Math.PI*2);ctx.stroke();
+for(let i=0;i<72;i++){let a=i*Math.PI/36,major=i%3===0;ctx.strokeStyle=major?'rgba(0,212,255,.48)':'rgba(0,212,255,.18)';ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*r*(major?.885:.945),cy+Math.sin(a)*r*(major?.885:.945));ctx.lineTo(cx+Math.cos(a)*r*.985,cy+Math.sin(a)*r*.985);ctx.stroke()}
+[[.955,118,2,1,'#ff6b00'],[.845,82,3,-1,'#00d4ff'],[.76,150,1,1,'#ff6b00'],[.66,64,4,-1,'#00d4ff'],[.545,128,2,1,'#00d4ff']].forEach(([rr,span,count,dir,col],k)=>{ctx.strokeStyle=col;ctx.globalAlpha=.35;ctx.lineWidth=k===0?2:1.3;for(let j=0;j<count;j++){ctx.beginPath();ctx.arc(cx,cy,r*rr,phase*(9+k*6)*dir+j*Math.PI*2/count,phase*(9+k*6)*dir+j*Math.PI*2/count+span*Math.PI/180);ctx.stroke()}});ctx.globalAlpha=1;
+for(let i=0;i<60;i++){let a=i*Math.PI/30,inner=r*.415,hh=r*(.018+amp*.20*(.5+.5*Math.sin(phase*2.3+i*.42)));ctx.strokeStyle=amp>.04?'#ff6b00':'rgba(0,212,255,.5)';ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*inner,cy+Math.sin(a)*inner);ctx.lineTo(cx+Math.cos(a)*(inner+hh),cy+Math.sin(a)*(inner+hh));ctx.stroke()}
+ctx.beginPath();ctx.arc(cx,cy,r*.355,0,Math.PI*2);ctx.strokeStyle='rgba(255,107,0,.55)';ctx.stroke();let glow=ctx.createRadialGradient(cx,cy,1,cx,cy,r*.15);glow.addColorStop(0,'#d8f8ff');glow.addColorStop(.35,'#ff6b00');glow.addColorStop(1,'rgba(255,107,0,0)');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(cx,cy,r*(.13+amp*.02),0,Math.PI*2);ctx.fill();ctx.fillStyle='#d8f8ff';ctx.font='bold '+Math.max(10,r*.09)+'px Segoe UI';ctx.textAlign='center';ctx.fillText('J.A.R.V.I.S',cx,cy+5);ctx.strokeStyle='rgba(0,212,255,.25)';ctx.strokeRect(6,6,w-12,h-12);requestAnimationFrame(draw)}
+draw();
+function bars(id,n){$(id).innerHTML=Array.from({length:n},()=>'<i style="--h:'+ (3+Math.random()*19)+'px"></i>').join('')}bars('wave',48);bars('netwave',24);setInterval(()=>{bars('wave',48);bars('netwave',24);$('clock').textContent=new Date().toLocaleTimeString()},500);
+function token(){return sessionStorage.getItem('jarvis_token')||''}function auth(){return {'Authorization':'Bearer '+token(),'Content-Type':'application/json'}}
+async function post(path,data={}){if(!token()){location.href='/login';return}const res=await fetch(path,{method:'POST',headers:auth(),body:JSON.stringify(data)});if(res.status===401){location.href='/login';return}if(!res.ok)throw Error('HTTP '+res.status);return res.json()}
+function log(s){const d=document.createElement('div');d.textContent='› '+s;$('log').append(d);$('log').scrollTop=$('log').scrollHeight}
+async function send(){const v=$('cmd').value.trim();if(!v)return;log('YOU: '+v);$('cmd').value='';try{await post('/api/command',{text:v});$('state').textContent='COMMAND SENT';$('status').textContent='PROCESSING'}catch(e){log('ERROR: '+e.message)}}
+$('send').onclick=send;$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')send()});$('wake').onclick=async()=>{try{await post('/api/wake');$('state').textContent='AWAKE';$('status').textContent='LISTENING';log('WAKE REQUESTED')}catch(e){log('ERROR: '+e.message)}};$('clear').onclick=()=>$('log').replaceChildren();
+if(!token())location.replace('/login');else{connected=true;$('state').textContent='LOCAL SESSION';log('AUTH SESSION DETECTED')}
+</script></body></html>

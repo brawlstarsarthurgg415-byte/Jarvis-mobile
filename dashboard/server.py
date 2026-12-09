@@ -873,6 +873,12 @@ class DashboardServer:
         async def login_page():
             return HTMLResponse(self._login_html)
 
+        @app.get("/hud", response_class=HTMLResponse)
+        async def hud_page():
+            # Browser port of the original Mark LVIII desktop HUD.
+            # The original remote dashboard remains available at /.
+            return HTMLResponse(_read("hud.html"))
+
         @app.get("/", response_class=HTMLResponse)
         async def index():
             # Auth is handled client-side via sessionStorage bearer token.
